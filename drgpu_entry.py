@@ -2,6 +2,8 @@
 from gather import *
 import argparse
 import os
+import pandas as pd
+import tempfile
 from unit_hunt import *
 from dot_graph import *
 from suggestions import *
@@ -23,8 +25,29 @@ def work(report, dot_graph_name, memoryconfig):
     # read reports and filter all useful stats
     fill_stats(all_stats, report)
     if report.source_report_path:
+        try:
+            source_df = pd.read_csv(report.source_report_path)
+            for col in source_df.columns:
+                norm_col = str(col).strip().lower().replace(' ', '_').replace('-', '_')
+                if norm_col.startswith('stall_'):
+                    source_df = source_df.rename(columns={col: norm_col})
+            for stall_col in (
+                    'stall_barrier', 'stall_branch_resolving', 'stall_dispatch',
+                    'stall_drain', 'stall_imc_miss', 'stall_lg_throttle',
+                    'stall_lg_credit_throttle', 'stall_long_scoreboard',
+                    'stall_membar', 'stall_mio_throttle', 'stall_misc',
+                    'stall_no_inst', 'stall_pipe_throttle',
+                    'stall_short_scoreboard', 'stall_ttu_long_scoreboard',
+                    'stall_ttu_ticket_pending', 'stall_wait'):
+                if stall_col not in source_df.columns:
+                    source_df[stall_col] = 0
+            fd, tmp_path = tempfile.mkstemp(suffix='.csv', prefix='drgpu_source_')
+            os.close(fd)
+            source_df.to_csv(tmp_path, index=False)
+            report.source_report_path = tmp_path
+        except Exception:
+            pass
         fill_source_report(report, analysis)
-
     hw_tree = Node('Idle')
     hw_tree.suffix_label = ' of total cycles'
     retireIPC = all_stats.get('retireIPC', None)
